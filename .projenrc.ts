@@ -3,8 +3,13 @@ const project = new ProjenTypeScriptProject({
   name: 's3-filtered-object-lister',
   repositoryUrl: 'https://github.com/gammarers-aws-sdk-modules/s3-filtered-object-lister.git',
   projenrcTs: true,
+  deps: [
+    '@aws-sdk/client-s3@^3.1179.0',
+  ],
   devDeps: [
     '@gammarers/projen-projects@^0.8.2',
+    'aws-sdk-client-mock@^4.1.0',
+    'aws-sdk-client-mock-jest@^4.1.0',
   ],
 });
 project.synth();

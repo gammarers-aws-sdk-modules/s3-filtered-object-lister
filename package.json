@@ -37,6 +37,8 @@
     "@types/node": "^20",
     "@typescript-eslint/eslint-plugin": "^8",
     "@typescript-eslint/parser": "^8",
+    "aws-sdk-client-mock": "^4.1.0",
+    "aws-sdk-client-mock-jest": "^4.1.0",
     "commit-and-tag-version": "^13",
     "constructs": "^10.0.0",
     "eslint": "^9",
@@ -48,6 +50,9 @@
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "6.0.x"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0"
   },
   "engines": {
     "node": ">= 20.0.0"
