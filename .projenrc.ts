@@ -3,7 +3,7 @@ const project = new ProjenTypeScriptProject({
   name: 's3-filtered-object-lister',
   description: 'Lists S3 objects under a prefix and returns only the ones a caller-supplied function keeps.',
   repositoryUrl: 'https://github.com/gammarers-aws-sdk-modules/s3-filtered-object-lister.git',
-  projenrcTs: true,
+  releaseToNpm: true,
   deps: [
     '@aws-sdk/client-s3@^3.1179.0',
   ],
