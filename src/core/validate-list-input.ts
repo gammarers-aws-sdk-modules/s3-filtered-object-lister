@@ -11,6 +11,9 @@ const MAX_PAGE_SIZE = 1000;
  */
 const DEFAULT_CONCURRENCY = 8;
 
+/**
+ * Limits `list` accepts before `pageSize` and `concurrency` are resolved.
+ */
 export interface ListLimitsInput {
   readonly maxResults: number;
   readonly maxScanned: number;
@@ -18,11 +21,17 @@ export interface ListLimitsInput {
   readonly concurrency?: number;
 }
 
+/**
+ * Page size and parallelism after omitted values are filled in.
+ */
 export interface ListLimits {
   readonly pageSize: number;
   readonly concurrency: number;
 }
 
+/**
+ * A limit S3 and this package can apply.
+ */
 const isPositiveInteger = (value: number): boolean => Number.isInteger(value) && value >= 1;
 
 /**

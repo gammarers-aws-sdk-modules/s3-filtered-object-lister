@@ -29,7 +29,13 @@ export type FilteredListSelect<T> = (
  * Bounds and the predicate for one filtered listing.
  */
 export interface FilteredListInput<T> {
+  /**
+   * Bucket to list.
+   */
   readonly bucket: string;
+  /**
+   * Optional key prefix.
+   */
   readonly prefix?: string;
   /**
    * Key returned as `nextStartAfter` by the previous call.
@@ -47,6 +53,9 @@ export interface FilteredListInput<T> {
    * `ListObjectsV2` page size. Defaults to `maxResults`.
    */
   readonly pageSize?: number;
+  /**
+   * Builds one kept value, or returns `undefined` to drop the object.
+   */
   readonly select: FilteredListSelect<T>;
   /**
    * How many objects to read at once. Defaults to 8.
@@ -63,7 +72,13 @@ export interface FilteredListInput<T> {
  * Objects kept from one call, in listed key order.
  */
 export interface FilteredListResult<T> {
+  /**
+   * Values `select` returned, in listed key order.
+   */
   readonly items: readonly T[];
+  /**
+   * Keys counted toward `maxScanned`.
+   */
   readonly scanned: number;
   /**
    * Present when another call can continue after the last key read.
@@ -92,8 +107,14 @@ interface ListRequest {
   readonly first: boolean;
 }
 
+/**
+ * `ListObjectsV2` can return a summary with no key. Those entries are skipped.
+ */
 const hasKey = (item: _Object): item is KeyedObject => typeof item.Key === 'string';
 
+/**
+ * Builds the public result. `nextStartAfter` is omitted when the listing is finished.
+ */
 const listResult = <T>(
   items: readonly T[],
   scanned: number,
@@ -109,12 +130,17 @@ const listResult = <T>(
  * `StartAfter` is sent only on the first `ListObjectsV2`. Later pages use `ContinuationToken`.
  */
 export class S3FilteredObjectLister {
+  /**
+   * Sends `ListObjectsV2` and `HeadObject` with the given client.
+   */
   constructor(private readonly client: S3Client) {}
 
   /**
    * Reads keys until `maxResults` or `maxScanned` is reached, or the prefix is exhausted.
    * @throws S3FilteredObjectListerValidateError when a limit is not a positive integer, or `pageSize` is above 1000.
    * @throws S3FilteredObjectListerInvalidStartAfterError when `ListObjectsV2` returns HTTP 400.
+   * @throws the `HeadObject` SDK error when the status is not 404. HTTP 403 is thrown unless `treatForbiddenAsMissing` is true.
+   * @returns kept values, the scanned count, and a resume key when another call can continue.
    */
   public async list<T>(input: FilteredListInput<T>): Promise<FilteredListResult<T>> {
     const limits = resolveListLimits(input);
@@ -163,6 +189,9 @@ export class S3FilteredObjectLister {
     }));
   }
 
+  /**
+   * Reads one `ListObjectsV2` page. HTTP 400 becomes `S3FilteredObjectListerInvalidStartAfterError`.
+   */
   private async readPage(request: ListRequest): Promise<ListedPage> {
     try {
       const output = await this.client.send(new ListObjectsV2Command({
@@ -239,6 +268,9 @@ export class S3FilteredObjectLister {
     };
   }
 
+  /**
+   * Calls `select` for one key. A second `head` reuses the first `HeadObject` response.
+   */
   private async readSelection<T>(
     input: FilteredListInput<T>,
     item: KeyedObject,

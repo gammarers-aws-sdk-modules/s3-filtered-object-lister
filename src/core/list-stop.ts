@@ -1,3 +1,6 @@
+/**
+ * Counts that decide whether `list` has filled `maxResults` or `maxScanned`.
+ */
 export interface ListProgress {
   readonly scanned: number;
   readonly maxScanned: number;
@@ -11,6 +14,9 @@ export interface ListProgress {
 export const isListBudgetExhausted = (progress: ListProgress): boolean =>
   progress.scanned >= progress.maxScanned || progress.resultCount >= progress.maxResults;
 
+/**
+ * Where this call stopped on the current page.
+ */
 export interface PageResume {
   readonly lastKey: string | undefined;
   /**
@@ -35,6 +41,9 @@ export const nextStartAfterFor = (page: PageResume): string | undefined => {
   return undefined;
 };
 
+/**
+ * Whether S3 reported another page and returned a token for it.
+ */
 export interface NextPage {
   readonly pageTruncated: boolean;
   readonly hasContinuationToken: boolean;

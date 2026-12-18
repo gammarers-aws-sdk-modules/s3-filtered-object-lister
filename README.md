@@ -29,6 +29,8 @@ The call stops when it has kept `maxResults` objects or counted `maxScanned` key
 
 `ListObjectsV2` HTTP 400, including an invalid `startAfter`, is thrown as `S3FilteredObjectListerInvalidStartAfterError`. A limit that is not a positive integer, or a `pageSize` above 1000, is thrown as `S3FilteredObjectListerValidateError` before any request.
 
+Retries and timeouts follow the `S3Client` passed to the constructor. This package does not retry a failed request.
+
 | Field | Meaning |
 | --- | --- |
 | `items` | Values `select` returned, in listed key order |
