@@ -47,9 +47,13 @@ const inputFor = <T>(
   ...overrides,
 });
 
-const page = (keys: readonly (string | undefined)[], truncated = false, token?: string) => ({
+const page = (
+  keys: readonly (string | undefined)[],
+  truncated: 'complete' | 'truncated' = 'complete',
+  token?: string,
+) => ({
   Contents: keys.map((key) => (key === undefined ? {} : { Key: key })),
-  IsTruncated: truncated,
+  IsTruncated: truncated === 'truncated',
   ...(token !== undefined ? { NextContinuationToken: token } : {}),
 });
 
@@ -67,7 +71,7 @@ describe('S3FilteredObjectLister', () => {
       if (request.StartAfter === 'b') {
         return page(['c', 'd']);
       }
-      return page(['a', 'b', 'c', 'd'], true, 'token-1');
+      return page(['a', 'b', 'c', 'd'], 'truncated', 'token-1');
     });
     s3Mock.on(HeadObjectCommand).resolves({});
 
@@ -101,7 +105,7 @@ describe('S3FilteredObjectLister', () => {
 
   test('sends ContinuationToken on the next page and not StartAfter', async () => {
     s3Mock.on(ListObjectsV2Command)
-      .resolvesOnce(page(['a', 'b'], true, 'token-1'))
+      .resolvesOnce(page(['a', 'b'], 'truncated', 'token-1'))
       .resolvesOnce(page(['c']));
     s3Mock.on(HeadObjectCommand).resolves({});
 
@@ -130,7 +134,7 @@ describe('S3FilteredObjectLister', () => {
   });
 
   test('returns a resume key when the scan limit matches nothing', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['a', 'b', 'c'], true, 'token-1'));
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a', 'b', 'c'], 'truncated', 'token-1'));
 
     const result = await lister.list(inputFor(async () => undefined, {
       maxResults: 5,
@@ -154,7 +158,7 @@ describe('S3FilteredObjectLister', () => {
   });
 
   test('returns the last key when the result limit ends a truncated page', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], true, 'token-1'));
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], 'truncated', 'token-1'));
 
     const result = await lister.list(inputFor(keepKey, { maxResults: 1, maxScanned: 5 }));
 
@@ -163,7 +167,7 @@ describe('S3FilteredObjectLister', () => {
   });
 
   test('returns the last key when a truncated page has no continuation token', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], true));
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], 'truncated'));
 
     const result = await lister.list(inputFor(keepKey));
 
