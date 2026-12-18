@@ -29,7 +29,7 @@ The call stops when it has kept `maxResults` objects or counted `maxScanned` key
 
 `ListObjectsV2` HTTP 400, including an invalid `startAfter`, is thrown as `S3FilteredObjectListerInvalidStartAfterError`. A limit that is not a positive integer, or a `pageSize` above 1000, is thrown as `S3FilteredObjectListerValidateError` before any request.
 
-Retries and timeouts follow the `S3Client` passed to the constructor. This package does not retry a failed request.
+Retries and timeouts follow the `S3Client` passed to the constructor. This package does not retry a failed request. Pass `abortSignal` to stop the whole `list` call.
 
 | Field | Meaning |
 | --- | --- |
@@ -117,6 +117,7 @@ const second = first.nextStartAfter === undefined
 | `select` | `FilteredListSelect<T>` | Builds one kept value, or returns `undefined` to drop the object |
 | `concurrency` | `number` | Optional number of objects to read at once. Defaults to 8. Integer greater than or equal to 1 |
 | `treatForbiddenAsMissing` | `boolean` | Optional. When `true`, HeadObject 403 resolves to `undefined`. Defaults to `false`, so 403 throws |
+| `abortSignal` | `AbortSignal` | Optional. Aborts `ListObjectsV2` and `HeadObject` for this call |
 
 ## Requirements
 

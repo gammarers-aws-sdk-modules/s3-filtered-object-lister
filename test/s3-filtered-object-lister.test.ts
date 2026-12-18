@@ -316,4 +316,24 @@ describe('S3FilteredObjectLister', () => {
       throw failure;
     }))).rejects.toBe(failure);
   });
+
+  test('stops when abortSignal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a']));
+
+    await expect(lister.list(inputFor(keepKey, { abortSignal: controller.signal }))).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(s3Mock).not.toHaveReceivedCommand(ListObjectsV2Command);
+  });
+
+  test('lists when abortSignal is present and not aborted', async () => {
+    const controller = new AbortController();
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a']));
+
+    const result = await lister.list(inputFor(keepKey, { abortSignal: controller.signal }));
+
+    expect(result.items).toEqual(['a']);
+  });
 });

@@ -66,6 +66,10 @@ export interface FilteredListInput<T> {
    * Use this when the role lacks `s3:ListBucket` and a missing key returns 403.
    */
   readonly treatForbiddenAsMissing?: boolean;
+  /**
+   * Stops `ListObjectsV2` and `HeadObject` when the caller aborts this call.
+   */
+  readonly abortSignal?: AbortSignal;
 }
 
 /**
@@ -105,7 +109,24 @@ interface ListRequest {
   readonly startAfter: string | undefined;
   readonly continuationToken: string | undefined;
   readonly first: boolean;
+  readonly abortSignal: AbortSignal | undefined;
 }
+
+/**
+ * SDK send options. Omit the object when the caller did not pass a signal.
+ */
+const sendOptions = (abortSignal: AbortSignal | undefined): { readonly abortSignal: AbortSignal } | undefined =>
+  abortSignal === undefined ? undefined : { abortSignal };
+
+/**
+ * Stops before the next S3 request when the caller already aborted.
+ */
+const ensureNotAborted = (abortSignal: AbortSignal | undefined): void => {
+  if (abortSignal === undefined || abortSignal.aborted !== true) {
+    return;
+  }
+  throw abortSignal.reason;
+};
 
 /**
  * `ListObjectsV2` can return a summary with no key. Those entries are skipped.
@@ -140,6 +161,7 @@ export class S3FilteredObjectLister {
    * @throws S3FilteredObjectListerValidateError when a limit is not a positive integer, or `pageSize` is above 1000.
    * @throws S3FilteredObjectListerInvalidStartAfterError when `ListObjectsV2` returns HTTP 400.
    * @throws the `HeadObject` SDK error when the status is not 404. HTTP 403 is thrown unless `treatForbiddenAsMissing` is true.
+   * @throws the abort error from the SDK when `abortSignal` is aborted.
    * @returns kept values, the scanned count, and a resume key when another call can continue.
    */
   public async list<T>(input: FilteredListInput<T>): Promise<FilteredListResult<T>> {
@@ -160,6 +182,7 @@ export class S3FilteredObjectLister {
         startAfter: input.startAfter,
         continuationToken,
         first,
+        abortSignal: input.abortSignal,
       });
       first = false;
       consumed = await this.consumePage(input, limits.concurrency, page.keys, items, scanned);
@@ -193,6 +216,7 @@ export class S3FilteredObjectLister {
    * Reads one `ListObjectsV2` page. HTTP 400 becomes `S3FilteredObjectListerInvalidStartAfterError`.
    */
   private async readPage(request: ListRequest): Promise<ListedPage> {
+    ensureNotAborted(request.abortSignal);
     try {
       const output = await this.client.send(new ListObjectsV2Command({
         Bucket: request.bucket,
@@ -202,7 +226,7 @@ export class S3FilteredObjectLister {
         ...(!request.first && request.continuationToken !== undefined
           ? { ContinuationToken: request.continuationToken }
           : {}),
-      }));
+      }), sendOptions(request.abortSignal));
       return {
         keys: (output.Contents ?? []).filter(hasKey),
         truncated: output.IsTruncated === true,
@@ -291,11 +315,12 @@ export class S3FilteredObjectLister {
     input: FilteredListInput<T>,
     key: string,
   ): Promise<HeadObjectCommandOutput | undefined> {
+    ensureNotAborted(input.abortSignal);
     try {
       return await this.client.send(new HeadObjectCommand({
         Bucket: input.bucket,
         Key: key,
-      }));
+      }), sendOptions(input.abortSignal));
     } catch (error: unknown) {
       if (isAbsentHead(error)) {
         return undefined;
