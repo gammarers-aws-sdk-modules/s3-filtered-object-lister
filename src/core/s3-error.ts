@@ -4,19 +4,23 @@ const S3_HTTP_STATUS = Object.freeze({
   NOT_FOUND: 404,
 } as const);
 
-const HEAD_MISSING_ERROR_NAME = Object.freeze({
-  NOT_FOUND: 'NotFound',
-  NO_SUCH_KEY: 'NoSuchKey',
-} as const);
+const HEAD_NOT_FOUND_NAME = 'NotFound';
 
-const HEAD_FORBIDDEN_ERROR_NAME = Object.freeze({
-  FORBIDDEN: 'Forbidden',
-  ACCESS_DENIED: 'AccessDenied',
-} as const);
+const HEAD_NO_SUCH_KEY_NAME = 'NoSuchKey';
 
-const HEAD_MISSING_ERROR_NAMES: readonly string[] = Object.values(HEAD_MISSING_ERROR_NAME);
+const HEAD_FORBIDDEN_NAME = 'Forbidden';
 
-const HEAD_FORBIDDEN_ERROR_NAMES: readonly string[] = Object.values(HEAD_FORBIDDEN_ERROR_NAME);
+const HEAD_ACCESS_DENIED_NAME = 'AccessDenied';
+
+const HEAD_MISSING_ERROR_NAMES = Object.freeze([
+  HEAD_NOT_FOUND_NAME,
+  HEAD_NO_SUCH_KEY_NAME,
+] as const);
+
+const HEAD_FORBIDDEN_ERROR_NAMES = Object.freeze([
+  HEAD_FORBIDDEN_NAME,
+  HEAD_ACCESS_DENIED_NAME,
+] as const);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
