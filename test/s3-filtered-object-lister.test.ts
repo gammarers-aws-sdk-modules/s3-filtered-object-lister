@@ -186,21 +186,43 @@ describe('S3FilteredObjectLister', () => {
     expect(result).toEqual({ items: ['a', 'b'], scanned: 2 });
   });
 
-  test('skips HeadObject 404 and 403 and keeps later keys in order', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['missing', 'hidden', 'kept']));
+  test('skips HeadObject 404 and keeps later keys in order', async () => {
+    s3Mock.on(ListObjectsV2Command).resolves(page(['missing', 'kept']));
     s3Mock.on(HeadObjectCommand).callsFake((request: { Key?: string }) => {
       if (request.Key === 'missing') {
         throw new NotFound({ message: 'Not Found', $metadata: { httpStatusCode: 404 } });
       }
+      return {};
+    });
+
+    const result = await lister.list(inputFor(keepKeyWhenHeaded, { concurrency: 2 }));
+
+    expect(result).toEqual({ items: ['kept'], scanned: 2 });
+  });
+
+  test('throws HeadObject 403', async () => {
+    const denied = new AccessDenied({ message: 'Access Denied', $metadata: { httpStatusCode: 403 } });
+    s3Mock.on(ListObjectsV2Command).resolves(page(['hidden']));
+    s3Mock.on(HeadObjectCommand).rejects(denied);
+
+    await expect(lister.list(inputFor(keepKeyWhenHeaded))).rejects.toBe(denied);
+  });
+
+  test('skips HeadObject 403 when treatForbiddenAsMissing is true', async () => {
+    s3Mock.on(ListObjectsV2Command).resolves(page(['hidden', 'kept']));
+    s3Mock.on(HeadObjectCommand).callsFake((request: { Key?: string }) => {
       if (request.Key === 'hidden') {
         throw new AccessDenied({ message: 'Access Denied', $metadata: { httpStatusCode: 403 } });
       }
       return {};
     });
 
-    const result = await lister.list(inputFor(keepKeyWhenHeaded, { concurrency: 3 }));
+    const result = await lister.list(inputFor(keepKeyWhenHeaded, {
+      concurrency: 2,
+      treatForbiddenAsMissing: true,
+    }));
 
-    expect(result).toEqual({ items: ['kept'], scanned: 3 });
+    expect(result).toEqual({ items: ['kept'], scanned: 2 });
   });
 
   test('keeps an object when select accepts a missing head', async () => {
@@ -232,7 +254,7 @@ describe('S3FilteredObjectLister', () => {
     expect(s3Mock).toHaveReceivedCommandTimes(HeadObjectCommand, 1);
   });
 
-  test('throws HeadObject failures other than 404 and 403', async () => {
+  test('throws HeadObject failures other than 404', async () => {
     const failure = Object.assign(new Error('unavailable'), {
       name: 'InternalError',
       $metadata: { httpStatusCode: 500 },

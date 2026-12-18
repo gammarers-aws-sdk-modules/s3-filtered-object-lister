@@ -4,14 +4,19 @@ const S3_HTTP_STATUS = Object.freeze({
   NOT_FOUND: 404,
 } as const);
 
-const HEAD_MISS_ERROR_NAME = Object.freeze({
+const HEAD_MISSING_ERROR_NAME = Object.freeze({
   NOT_FOUND: 'NotFound',
   NO_SUCH_KEY: 'NoSuchKey',
+} as const);
+
+const HEAD_FORBIDDEN_ERROR_NAME = Object.freeze({
   FORBIDDEN: 'Forbidden',
   ACCESS_DENIED: 'AccessDenied',
 } as const);
 
-const HEAD_MISS_ERROR_NAMES: readonly string[] = Object.values(HEAD_MISS_ERROR_NAME);
+const HEAD_MISSING_ERROR_NAMES: readonly string[] = Object.values(HEAD_MISSING_ERROR_NAME);
+
+const HEAD_FORBIDDEN_ERROR_NAMES: readonly string[] = Object.values(HEAD_FORBIDDEN_ERROR_NAME);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -37,23 +42,34 @@ const errorName = (error: unknown): string | undefined => {
   return error.name;
 };
 
-const isHeadMissName = (name: string | undefined): boolean =>
-  name !== undefined && HEAD_MISS_ERROR_NAMES.includes(name);
+const isNamed = (name: string | undefined, names: readonly string[]): boolean =>
+  name !== undefined && names.includes(name);
 
 /**
- * HeadObject 404, or 403 when `s3:ListBucket` is missing and the key does not exist.
- * A known status other than those two is a real failure. Names are used only when the status is absent.
+ * A known status other than `status` is a real failure. Names are used only when the status is absent.
  */
-export const isAbsentHead = (error: unknown): boolean => {
-  const status = httpStatusCode(error);
-  if (status === S3_HTTP_STATUS.NOT_FOUND || status === S3_HTTP_STATUS.FORBIDDEN) {
+const matchesHeadStatus = (error: unknown, status: number, names: readonly string[]): boolean => {
+  const code = httpStatusCode(error);
+  if (code === status) {
     return true;
   }
-  if (status !== undefined) {
+  if (code !== undefined) {
     return false;
   }
-  return isHeadMissName(errorName(error));
+  return isNamed(errorName(error), names);
 };
+
+/**
+ * HeadObject 404. A known status other than 404 is a real failure. Names are used only when the status is absent.
+ */
+export const isAbsentHead = (error: unknown): boolean =>
+  matchesHeadStatus(error, S3_HTTP_STATUS.NOT_FOUND, HEAD_MISSING_ERROR_NAMES);
+
+/**
+ * HeadObject 403. A known status other than 403 is a real failure. Names are used only when the status is absent.
+ */
+export const isForbiddenHead = (error: unknown): boolean =>
+  matchesHeadStatus(error, S3_HTTP_STATUS.FORBIDDEN, HEAD_FORBIDDEN_ERROR_NAMES);
 
 /**
  * ListObjectsV2 rejected the request. Callers can separate this from throttling and server errors.

@@ -7,7 +7,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { S3FilteredObjectListerInvalidStartAfterError } from './core/errors';
 import { isListBudgetExhausted, nextStartAfterFor, shouldReadNextPage } from './core/list-stop';
-import { isAbsentHead, isListBadRequest } from './core/s3-error';
+import { isAbsentHead, isForbiddenHead, isListBadRequest } from './core/s3-error';
 import { resolveListLimits } from './core/validate-list-input';
 
 /**
@@ -17,7 +17,7 @@ type KeyedObject = _Object & { readonly Key: string };
 
 /**
  * Builds one kept value from a listed object.
- * Call `head` to read `HeadObject`. A missing object (404 or 403) resolves to `undefined`.
+ * Call `head` to read `HeadObject`. A missing object (404) resolves to `undefined`. 403 throws unless `treatForbiddenAsMissing` is true.
  * Return `undefined` to drop the object.
  */
 export type FilteredListSelect<T> = (
@@ -52,6 +52,11 @@ export interface FilteredListInput<T> {
    * How many objects to read at once. Defaults to 8.
    */
   readonly concurrency?: number;
+  /**
+   * When true, HeadObject 403 resolves to `undefined` like a missing object.
+   * Use this when the role lacks `s3:ListBucket` and a missing key returns 403.
+   */
+  readonly treatForbiddenAsMissing?: boolean;
 }
 
 /**
@@ -240,23 +245,30 @@ export class S3FilteredObjectLister {
   ): Promise<T | undefined> {
     let headed: Promise<HeadObjectCommandOutput | undefined> | undefined;
     const head = (): Promise<HeadObjectCommandOutput | undefined> => {
-      headed ??= this.readHead(input.bucket, item.Key);
+      headed ??= this.readHead(input, item.Key);
       return headed;
     };
     return input.select(item, head);
   }
 
   /**
-   * 404 and 403 are an absent object. Other HeadObject failures propagate.
+   * 404 is an absent object. 403 is absent only when `treatForbiddenAsMissing` is true.
+   * Other HeadObject failures propagate.
    */
-  private async readHead(bucket: string, key: string): Promise<HeadObjectCommandOutput | undefined> {
+  private async readHead<T>(
+    input: FilteredListInput<T>,
+    key: string,
+  ): Promise<HeadObjectCommandOutput | undefined> {
     try {
       return await this.client.send(new HeadObjectCommand({
-        Bucket: bucket,
+        Bucket: input.bucket,
         Key: key,
       }));
     } catch (error: unknown) {
       if (isAbsentHead(error)) {
+        return undefined;
+      }
+      if (input.treatForbiddenAsMissing === true && isForbiddenHead(error)) {
         return undefined;
       }
       throw error;
