@@ -5,6 +5,12 @@ import { S3FilteredObjectListerValidateError } from './errors';
  */
 const MAX_PAGE_SIZE = 1000;
 
+/**
+ * Parallel reads when `concurrency` is omitted.
+ * A fixed count keeps a large page from opening one request per key.
+ */
+const DEFAULT_CONCURRENCY = 8;
+
 export interface ListLimitsInput {
   readonly maxResults: number;
   readonly maxScanned: number;
@@ -22,6 +28,7 @@ const isPositiveInteger = (value: number): boolean => Number.isInteger(value) &&
 /**
  * Resolves `pageSize` and `concurrency` and rejects limits S3 cannot apply.
  * An omitted `pageSize` uses `maxResults`, then the same upper bound.
+ * An omitted `concurrency` is 8.
  */
 export const resolveListLimits = (input: ListLimitsInput): ListLimits => {
   if (!isPositiveInteger(input.maxResults)) {
@@ -40,7 +47,7 @@ export const resolveListLimits = (input: ListLimitsInput): ListLimits => {
       'pageSize must be an integer greater than or equal to 1 and less than or equal to 1000',
     );
   }
-  const concurrency = input.concurrency ?? pageSize;
+  const concurrency = input.concurrency ?? DEFAULT_CONCURRENCY;
   if (!isPositiveInteger(concurrency)) {
     throw new S3FilteredObjectListerValidateError(
       'concurrency must be an integer greater than or equal to 1',

@@ -113,7 +113,7 @@ const second = first.nextStartAfter === undefined
 | `maxScanned` | `number` | Maximum number of keys to read. Integer greater than or equal to 1 |
 | `pageSize` | `number` | Optional `ListObjectsV2` page size. Defaults to `maxResults`. Integer from 1 through 1000. Set this when `maxResults` is greater than 1000 |
 | `select` | `FilteredListSelect<T>` | Builds one kept value, or returns `undefined` to drop the object |
-| `concurrency` | `number` | Optional number of objects to read at once. Defaults to the resolved `pageSize`. Integer greater than or equal to 1 |
+| `concurrency` | `number` | Optional number of objects to read at once. Defaults to 8. Integer greater than or equal to 1 |
 
 ## Requirements
 

@@ -49,7 +49,7 @@ export interface FilteredListInput<T> {
   readonly pageSize?: number;
   readonly select: FilteredListSelect<T>;
   /**
-   * How many objects to read at once. Defaults to the resolved page size.
+   * How many objects to read at once. Defaults to 8.
    */
   readonly concurrency?: number;
 }
