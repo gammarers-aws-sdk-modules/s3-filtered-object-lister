@@ -9,7 +9,7 @@ const project = new ProjenTypeScriptProject({
     '@aws-sdk/client-s3@^3.1179.0',
   ],
   devDeps: [
-    '@gammarers/projen-projects@^0.8.2',
+    '@gammarers/projen-projects@^0.9.1',
     'aws-sdk-client-mock@^4.1.0',
     'aws-sdk-client-mock-jest@^4.1.0',
   ],

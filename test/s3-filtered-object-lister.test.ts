@@ -47,9 +47,13 @@ const inputFor = <T>(
   ...overrides,
 });
 
-const page = (keys: readonly (string | undefined)[], truncated = false, token?: string) => ({
+const page = (
+  keys: readonly (string | undefined)[],
+  truncated: 'complete' | 'truncated' = 'complete',
+  token?: string,
+) => ({
   Contents: keys.map((key) => (key === undefined ? {} : { Key: key })),
-  IsTruncated: truncated,
+  IsTruncated: truncated === 'truncated',
   ...(token !== undefined ? { NextContinuationToken: token } : {}),
 });
 
@@ -67,7 +71,7 @@ describe('S3FilteredObjectLister', () => {
       if (request.StartAfter === 'b') {
         return page(['c', 'd']);
       }
-      return page(['a', 'b', 'c', 'd'], true, 'token-1');
+      return page(['a', 'b', 'c', 'd'], 'truncated', 'token-1');
     });
     s3Mock.on(HeadObjectCommand).resolves({});
 
@@ -101,7 +105,7 @@ describe('S3FilteredObjectLister', () => {
 
   test('sends ContinuationToken on the next page and not StartAfter', async () => {
     s3Mock.on(ListObjectsV2Command)
-      .resolvesOnce(page(['a', 'b'], true, 'token-1'))
+      .resolvesOnce(page(['a', 'b'], 'truncated', 'token-1'))
       .resolvesOnce(page(['c']));
     s3Mock.on(HeadObjectCommand).resolves({});
 
@@ -130,7 +134,7 @@ describe('S3FilteredObjectLister', () => {
   });
 
   test('returns a resume key when the scan limit matches nothing', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['a', 'b', 'c'], true, 'token-1'));
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a', 'b', 'c'], 'truncated', 'token-1'));
 
     const result = await lister.list(inputFor(async () => undefined, {
       maxResults: 5,
@@ -154,7 +158,7 @@ describe('S3FilteredObjectLister', () => {
   });
 
   test('returns the last key when the result limit ends a truncated page', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], true, 'token-1'));
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], 'truncated', 'token-1'));
 
     const result = await lister.list(inputFor(keepKey, { maxResults: 1, maxScanned: 5 }));
 
@@ -163,7 +167,7 @@ describe('S3FilteredObjectLister', () => {
   });
 
   test('returns the last key when a truncated page has no continuation token', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], true));
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a'], 'truncated'));
 
     const result = await lister.list(inputFor(keepKey));
 
@@ -186,21 +190,43 @@ describe('S3FilteredObjectLister', () => {
     expect(result).toEqual({ items: ['a', 'b'], scanned: 2 });
   });
 
-  test('skips HeadObject 404 and 403 and keeps later keys in order', async () => {
-    s3Mock.on(ListObjectsV2Command).resolves(page(['missing', 'hidden', 'kept']));
+  test('skips HeadObject 404 and keeps later keys in order', async () => {
+    s3Mock.on(ListObjectsV2Command).resolves(page(['missing', 'kept']));
     s3Mock.on(HeadObjectCommand).callsFake((request: { Key?: string }) => {
       if (request.Key === 'missing') {
         throw new NotFound({ message: 'Not Found', $metadata: { httpStatusCode: 404 } });
       }
+      return {};
+    });
+
+    const result = await lister.list(inputFor(keepKeyWhenHeaded, { concurrency: 2 }));
+
+    expect(result).toEqual({ items: ['kept'], scanned: 2 });
+  });
+
+  test('throws HeadObject 403', async () => {
+    const denied = new AccessDenied({ message: 'Access Denied', $metadata: { httpStatusCode: 403 } });
+    s3Mock.on(ListObjectsV2Command).resolves(page(['hidden']));
+    s3Mock.on(HeadObjectCommand).rejects(denied);
+
+    await expect(lister.list(inputFor(keepKeyWhenHeaded))).rejects.toBe(denied);
+  });
+
+  test('skips HeadObject 403 when treatForbiddenAsMissing is true', async () => {
+    s3Mock.on(ListObjectsV2Command).resolves(page(['hidden', 'kept']));
+    s3Mock.on(HeadObjectCommand).callsFake((request: { Key?: string }) => {
       if (request.Key === 'hidden') {
         throw new AccessDenied({ message: 'Access Denied', $metadata: { httpStatusCode: 403 } });
       }
       return {};
     });
 
-    const result = await lister.list(inputFor(keepKeyWhenHeaded, { concurrency: 3 }));
+    const result = await lister.list(inputFor(keepKeyWhenHeaded, {
+      concurrency: 2,
+      treatForbiddenAsMissing: true,
+    }));
 
-    expect(result).toEqual({ items: ['kept'], scanned: 3 });
+    expect(result).toEqual({ items: ['kept'], scanned: 2 });
   });
 
   test('keeps an object when select accepts a missing head', async () => {
@@ -232,7 +258,7 @@ describe('S3FilteredObjectLister', () => {
     expect(s3Mock).toHaveReceivedCommandTimes(HeadObjectCommand, 1);
   });
 
-  test('throws HeadObject failures other than 404 and 403', async () => {
+  test('throws HeadObject failures other than 404', async () => {
     const failure = Object.assign(new Error('unavailable'), {
       name: 'InternalError',
       $metadata: { httpStatusCode: 500 },
@@ -289,5 +315,25 @@ describe('S3FilteredObjectLister', () => {
     await expect(lister.list(inputFor(async () => {
       throw failure;
     }))).rejects.toBe(failure);
+  });
+
+  test('stops when abortSignal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a']));
+
+    await expect(lister.list(inputFor(keepKey, { abortSignal: controller.signal }))).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(s3Mock).not.toHaveReceivedCommand(ListObjectsV2Command);
+  });
+
+  test('lists when abortSignal is present and not aborted', async () => {
+    const controller = new AbortController();
+    s3Mock.on(ListObjectsV2Command).resolves(page(['a']));
+
+    const result = await lister.list(inputFor(keepKey, { abortSignal: controller.signal }));
+
+    expect(result.items).toEqual(['a']);
   });
 });

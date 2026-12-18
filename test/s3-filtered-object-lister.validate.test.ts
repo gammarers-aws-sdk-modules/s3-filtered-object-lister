@@ -56,9 +56,10 @@ describe('list limits', () => {
     readonly pageSize: number;
     readonly concurrency: number;
   }>([
-    { input: { maxResults: 2, maxScanned: 3 }, pageSize: 2, concurrency: 2 },
-    { input: { maxResults: 5, maxScanned: 5, pageSize: 2 }, pageSize: 2, concurrency: 2 },
-    { input: { maxResults: 5, maxScanned: 5, pageSize: 1000 }, pageSize: 1000, concurrency: 1000 },
+    { input: { maxResults: 2, maxScanned: 3 }, pageSize: 2, concurrency: 8 },
+    { input: { maxResults: 1, maxScanned: 1 }, pageSize: 1, concurrency: 8 },
+    { input: { maxResults: 5, maxScanned: 5, pageSize: 2 }, pageSize: 2, concurrency: 8 },
+    { input: { maxResults: 5, maxScanned: 5, pageSize: 1000 }, pageSize: 1000, concurrency: 8 },
     { input: { maxResults: 5, maxScanned: 5, pageSize: 4, concurrency: 3 }, pageSize: 4, concurrency: 3 },
   ])('resolves pageSize $pageSize and concurrency $concurrency', ({ input, pageSize, concurrency }) => {
     expect(resolveListLimits(input)).toEqual({ pageSize, concurrency });
